@@ -14,3 +14,22 @@ test('component labelling separates disjoint blobs and reports boxes',()=>{const
 test('dilate grows a mask by the radius',()=>{const m=new Uint8Array(25);m[12]=1;const d=dilateMask(m,5,5,1);assert.equal(d.reduce((a,b)=>a+b),9);assert.equal(d[0],0);});
 test('hole fill blends from surrounding pixels and keeps known pixels',()=>{const w=16,h=16,d=new Uint8ClampedArray(w*h*4),hole=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;d[i]=x<8?200:100;d[i+1]=50;d[i+2]=10;d[i+3]=255;}for(let y=5;y<11;y++)for(let x=5;x<11;x++){hole[y*w+x]=1;d[(y*w+x)*4]=0;d[(y*w+x)*4+1]=255;}const keep=d[0];fillHoles(d,w,h,hole);const c=(8*w+8)*4;assert.ok(d[c]>90&&d[c]<210,'red channel inside hole is between neighbours');assert.ok(d[c+1]<80,'hole pixel no longer keeps its old green');assert.equal(d[0],keep);});
 test('hole fill with no known pixels leaves data untouched',()=>{const d=new Uint8ClampedArray(16).fill(7);fillHoles(d,2,2,new Uint8Array(4).fill(1));assert.equal(d[0],7);});
+import {sceneSize,clampAr,separateByColor} from '../core.js';
+test('scene size keeps aspect with longest side 1536',()=>{assert.deepEqual(sceneSize(.75),{w:1152,h:1536});assert.deepEqual(sceneSize(4/3),{w:1536,h:1152});assert.equal(sceneSize(5).w,1536);assert.equal(sceneSize(5).h,768);assert.equal(clampAr(.1),.5);});
+test('constrain and snap respect a landscape aspect ratio',()=>{const o=constrain({x:0,y:99,w:30,ratio:1},4/3);assert.equal(Math.round(o.y*100)/100,60);const a={x:5,y:19,w:20,ratio:1};assert.equal(Math.round(snapToShelf(a,[46],2,4/3).y*100)/100,19.33);});
+test('v2 background carries aspect ratio and optional source image',()=>{const base={version:2,scene:'c-1',scenes:{dark:[],white:[],'c-1':[]}};const r=validateProject({...base,backgrounds:{'c-1':{...bg,ar:1.33,source:'data:image/jpeg;base64,AAAA'}}});assert.equal(r.backgrounds['c-1'].ar,1.33);assert.ok(r.backgrounds['c-1'].source);assert.throws(()=>validateProject({...base,backgrounds:{'c-1':{...bg,ar:9}}}));assert.equal(validateProject({...base,backgrounds:{'c-1':bg}}).backgrounds['c-1'].ar,.75);});
+test('colour separation finds separate stickers on paper, cuts thin ribbons and drops floor',()=>{
+ const w=120,h=90,d=new Uint8ClampedArray(w*h*4);
+ const px=(x,y,c)=>{const i=(y*w+x)*4;d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255;};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)px(x,y,[90,85,80]);                                   // floor
+ for(let y=10;y<80;y++)for(let x=10;x<110;x++)px(x,y,[190,150,100]);                              // paper
+ for(let y=20;y<36;y++)for(let x=20;x<36;x++)px(x,y,[240,235,215]);                               // sticker A
+ for(let y=20;y<36;y++)for(let x=70;x<86;x++)px(x,y,[230,120,160]);                               // sticker B
+ for(let x=36;x<70;x++)px(x,28,[245,245,245]);                                                    // 1px ribbon joining A and B
+ for(let y=48;y<68;y++)for(let x=48;x<68;x++)px(x,y,(x<51||x>64||y<51||y>64)?[255,255,255]:[200,152,104]);                // 3px white outline, paper-coloured middle
+ const r=separateByColor(d,w,h,{tol:36,open:1});
+ assert.equal(r.count,3,'A, B and the outlined sticker; ribbon and floor excluded');
+ assert.ok(r.crop.x>=10&&r.crop.x<20&&r.crop.w<100);
+ assert.ok(r.alpha[(28*w+28)]>200,'sticker A is foreground');assert.equal(r.alpha[(28*w+52)],0,'ribbon removed');assert.ok(r.alpha[(58*w+58)]>200,'enclosed paper-coloured middle is filled');assert.equal(r.alpha[(2*w+2)],0,'floor is not an object');});
+import {splitSeams} from '../core.js';
+test('seam splitting separates two blobs joined by a thick neck but keeps each blob whole',()=>{const w=60,h=30,m=new Uint8Array(w*h);for(let y=5;y<25;y++){for(let x=5;x<25;x++)m[y*w+x]=1;for(let x=35;x<55;x++)m[y*w+x]=1;}for(let y=13;y<17;y++)for(let x=25;x<35;x++)m[y*w+x]=1;const seam=splitSeams(m,w,h,4);const rest=new Uint8Array(w*h);for(let i=0;i<w*h;i++)rest[i]=m[i]&&!seam[i]?255:0;const {comps}=labelComponents(rest,w,h,0,1,0);assert.equal(comps.length,2);assert.ok(comps.every(c=>c.area>300));});
