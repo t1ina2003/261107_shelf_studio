@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-06
+
+- Replaceable backgrounds: swap any scene's background for a photo or solid colour; objects stay in place.
+- Create new scenes (up to 8) from a photo. On-device AI (RMBG-1.4 via transformers.js) separates foreground objects from the background; objects are split by connected region and the background is hole-filled.
+- "AI 自動分離" cut-out in the object editor.
+- Backup format v2 (custom scenes + backgrounds); v1 backups still import.
+
 ## 1.0.0 — 2026-11-04
 
 - Two photo-based shelf scenes with 29 movable object/group cutouts.
